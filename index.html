@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>京産大まわりおすすめスポットMAP</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--accent:#1f6feb;--nature:#2e9e5b;--text:#1d2530;--sub:#5b6673;--line:#e3e7ec}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
+  color:var(--text);background:#fff;font-size:16px;line-height:1.7}
+header{padding:12px 16px 10px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}
+header p{margin:2px 0 10px;font-size:13px;color:var(--sub)}
+.filters{display:flex;gap:8px}
+.filters button{flex:1;min-height:44px;border:1px solid var(--line);background:#fff;border-radius:22px;
+  font-size:15px;color:var(--text);font-family:inherit}
+.filters button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+#map{flex:1;min-height:0}
+.pin{display:block;width:30px;height:30px;border-radius:50%;border:3px solid #fff;
+  box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.pin.campus{background:var(--accent)}
+.pin.nature{background:var(--nature)}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:70dvh;overflow:auto;background:#fff;
+  border-radius:16px 16px 0 0;box-shadow:0 -4px 20px rgba(0,0,0,.18);
+  padding:16px 16px calc(16px + env(safe-area-inset-bottom));
+  transform:translateY(105%);transition:transform .25s;z-index:1100}
+#sheet.open{transform:none}
+.tag{display:inline-block;font-size:12px;color:#fff;border-radius:10px;padding:0 10px}
+.tag.campus{background:var(--accent)}
+.tag.nature{background:var(--nature)}
+#sheet h2{font-size:20px;margin:6px 0 0;padding-right:48px}
+#close{position:absolute;top:8px;right:8px;width:44px;height:44px;border:0;background:none;
+  font-size:28px;color:var(--sub)}
+.photo{height:140px;border-radius:12px;background:#f1f4f7;color:var(--sub);font-size:14px;
+  display:flex;align-items:center;justify-content:center;margin:10px 0;overflow:hidden}
+.photo img{width:100%;height:100%;object-fit:cover}
+.row{margin:8px 0}
+.row b{display:block;font-size:13px;color:var(--sub);font-weight:600}
+.approx{font-size:12px;color:var(--sub);margin:8px 0 0}
+.link{display:block;margin-top:12px;min-height:44px;line-height:44px;text-align:center;
+  border:1px solid var(--accent);border-radius:22px;color:var(--accent);text-decoration:none;font-size:15px}
+</style>
+</head>
+<body>
+<header>
+  <h1>京産大まわり おすすめスポットMAP</h1>
+  <p>ピンをタップすると、くわしい説明が出ます</p>
+  <div class="filters" id="filters">
+    <button data-f="all" aria-pressed="true">すべて</button>
+    <button data-f="campus" aria-pressed="false">キャンパス内</button>
+    <button data-f="nature" aria-pressed="false">周辺の自然</button>
+  </div>
+</header>
+
+<div id="map"></div>
+
+<section id="sheet" aria-live="polite">
+  <button id="close" aria-label="閉じる">×</button>
+  <span class="tag" id="s-tag"></span>
+  <h2 id="s-name"></h2>
+  <div class="photo" id="s-photo"></div>
+  <div class="row"><b>見どころ</b><span id="s-desc"></span></div>
+  <div class="row"><b>正門からの行き方</b><span id="s-access"></span></div>
+  <p class="approx" id="s-approx"></p>
+  <a class="link" id="s-link" target="_blank" rel="noopener">公式ページを見る</a>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+/* ==========================================================
+   スポットのデータ（ここを書き換えれば内容が変わります）
+   type : "campus"（キャンパス内） / "nature"（周辺の自然）
+   lat,lng : 緯度・経度。approx:true の間は「位置は目安」と表示されます。
+             キャンパスマップ等で確認して書き換え、approx を false にしてください。
+   photo : 写真のURL（なければ null）
+   「【要確認】」の文は、公式ページで確かめた内容に書き換えてください。
+   ========================================================== */
+const SPOTS = [
+  {
+    name: "神山天文台", type: "campus", lat: 35.0725, lng: 135.7585, approx: true,
+    desc: "国内の私立大学で最大の天体望遠鏡「荒木望遠鏡」（口径1.3m）があります。3D映像を見られるシアターもあります。大学をつくった荒木俊馬博士が天文学者だったことから、2010年に大学のシンボルとしてできました。一部の機器は一般の方も使えます。",
+    access: "【要確認】",
+    url: "https://www.kyoto-su.ac.jp/observatory/", photo: null
+  },
+  {
+    name: "図書館", type: "campus", lat: 35.0712, lng: 135.7590, approx: true,
+    desc: "【要確認】公式ページを見て、中高生向けの説明に書き換えてください。",
+    access: "【要確認】",
+    url: "https://www.kyoto-su.ac.jp/library/", photo: null
+  },
+  {
+    name: "学生食堂", type: "campus", lat: 35.0716, lng: 135.7595, approx: true,
+    desc: "【要確認】公式ページを見て、中高生向けの説明に書き換えてください。",
+    access: "【要確認】",
+    url: "https://www.kyoto-su.ac.jp/campus/welfare/", photo: null
+  },
+  {
+    name: "fabspace", type: "campus", lat: 35.0708, lng: 135.7598, approx: true,
+    desc: "【要確認】正式な名前と説明を確認して書き換えてください。",
+    access: "【要確認】",
+    url: "https://www.kyoto-su.ac.jp/", photo: null
+  },
+  {
+    name: "上賀茂神社", type: "nature", lat: 35.0594, lng: 135.7529, approx: true,
+    desc: "【要確認】説明を書き換えてください。",
+    access: "【要確認】",
+    url: "", photo: null
+  },
+  {
+    name: "賀茂川", type: "nature", lat: 35.0640, lng: 135.7640, approx: true,
+    desc: "【要確認】説明を書き換えてください。",
+    access: "【要確認】",
+    url: "", photo: null
+  }
+];
+
+const TYPE_LABEL = { campus: "キャンパス内", nature: "周辺の自然・景色" };
+const esc = s => String(s).replace(/[&<>"']/g, c =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* ---------- 地図 ---------- */
+const map = L.map("map");
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution: "&copy; OpenStreetMap contributors"
+}).addTo(map);
+
+const layers = { campus: L.layerGroup(), nature: L.layerGroup() };
+const points = [];
+SPOTS.forEach(s => {
+  const icon = L.divIcon({
+    className: "",
+    html: '<span class="pin ' + s.type + '"></span>',
+    iconSize: [30, 30], iconAnchor: [15, 15]
+  });
+  L.marker([s.lat, s.lng], { icon, title: s.name })
+    .on("click", () => openCard(s))
+    .addTo(layers[s.type]);
+  points.push([s.lat, s.lng]);
+});
+map.fitBounds(points, { padding: [40, 40], maxZoom: 16 });
+map.on("click", closeCard);
+
+/* ---------- 絞り込み ---------- */
+const buttons = document.querySelectorAll("#filters button");
+function setFilter(f) {
+  Object.keys(layers).forEach(t => {
+    if (f === "all" || f === t) layers[t].addTo(map);
+    else map.removeLayer(layers[t]);
+  });
+  buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.f === f)));
+  closeCard();
+}
+buttons.forEach(b => b.addEventListener("click", () => setFilter(b.dataset.f)));
+setFilter("all");
+
+/* ---------- 解説カード ---------- */
+const sheet = document.getElementById("sheet");
+function openCard(s) {
+  const tag = document.getElementById("s-tag");
+  tag.textContent = TYPE_LABEL[s.type];
+  tag.className = "tag " + s.type;
+  document.getElementById("s-name").textContent = s.name;
+  document.getElementById("s-photo").innerHTML = s.photo
+    ? '<img src="' + esc(s.photo) + '" alt="' + esc(s.name) + '">'
+    : "写真を入れる場所";
+  document.getElementById("s-desc").textContent = s.desc;
+  document.getElementById("s-access").textContent = s.access;
+  document.getElementById("s-approx").textContent = s.approx ? "※ ピンの位置は目安です。" : "";
+  const link = document.getElementById("s-link");
+  if (s.url) { link.href = s.url; link.style.display = "block"; }
+  else { link.style.display = "none"; }
+  sheet.classList.add("open");
+  sheet.scrollTop = 0;
+}
+function closeCard() { sheet.classList.remove("open"); }
+document.getElementById("close").addEventListener("click", closeCard);
+</script>
+</body>
+</html>
